@@ -55,6 +55,9 @@ const foldOnFilter = collapseAllButFirst;
 <archive-panel
   class="card-base px-8 py-6"
   data-fold={foldOnFilter ? "true" : "false"}
+  data-i18n={JSON.stringify(i18nStrings)}
+  data-tags-base={tagsBaseUrl}
+  data-categories-base={categoriesBaseUrl}
 >
   {/* 筛选头部：默认隐藏，客户端在有筛选时填充并显示 */}
   <div id="archive-filter-header" class="mb-5 hidden">
@@ -163,13 +166,28 @@ const foldOnFilter = collapseAllButFirst;
   }
 </style>
 
-<script is:inline define:vars={{ i18nStrings, tagsBaseUrl, categoriesBaseUrl }}>
+<!--
+  data-cfasync="false" 是给 Cloudflare 看的：Rocket Loader 默认会把这些内联脚本的
+  type 改成一个占位值再异步执行。整页加载时它自己会补上，但 swup 切页时
+  SwupScriptsPlugin 是复制属性重建 script 的，假 type 被一起复制过去，浏览器
+  就不执行了，customElements.define 从没跑过，标签/分类筛选随之失效。
+  配置走元素的 data-* 属性而不是 define:vars，因为 define:vars 会把 script
+  上的其他属性一并吃掉，data-cfasync 就传不下来了。
+-->
+<script is:inline data-cfasync="false">
   class ArchivePanel extends HTMLElement {
     constructor() {
       super();
       // 避免 swup 重复初始化
       if (this.dataset.initialized === "true") return;
       this.dataset.initialized = "true";
+      try {
+        this.i18nStrings = JSON.parse(this.dataset.i18n || "{}");
+      } catch {
+        this.i18nStrings = {};
+      }
+      this.tagsBaseUrl = this.dataset.tagsBase || "/tags/";
+      this.categoriesBaseUrl = this.dataset.categoriesBase || "/categories/";
       this.init();
     }
 
@@ -230,7 +248,7 @@ const foldOnFilter = collapseAllButFirst;
         if (countEl) countEl.textContent = String(visibleCount);
         if (labelEl) {
           labelEl.textContent =
-            visibleCount === 1 ? i18nStrings.postCount : i18nStrings.postsCount;
+            visibleCount === 1 ? this.i18nStrings.postCount : this.i18nStrings.postsCount;
         }
 
         // 隐藏没有可见文章的年份块
@@ -269,11 +287,15 @@ const foldOnFilter = collapseAllButFirst;
       // 构造筛选项（tag 优先作为主筛选，镜像原逻辑）
       const filters = [];
       if (categories.length > 0)
-        filters.push({ label: i18nStrings.categories, values: categories, isTag: false });
+        filters.push({ label: this.i18nStrings.categories, values: categories, isTag: false });
       if (uncategorized)
-        filters.push({ label: i18nStrings.categories, values: [i18nStrings.uncategorized], isTag: false });
+        filters.push({
+          label: this.i18nStrings.categories,
+          values: [this.i18nStrings.uncategorized],
+          isTag: false,
+        });
       if (tags.length > 0)
-        filters.push({ label: i18nStrings.tags, values: tags, isTag: true });
+        filters.push({ label: this.i18nStrings.tags, values: tags, isTag: true });
 
       const primary =
         filters.find((f) => f.isTag) || filters[0] || null;
@@ -293,7 +315,10 @@ const foldOnFilter = collapseAllButFirst;
 
       if (linkEl) {
         linkEl.textContent = primary.label;
-        linkEl.setAttribute("href", primary.isTag ? tagsBaseUrl : categoriesBaseUrl);
+        linkEl.setAttribute(
+          "href",
+          primary.isTag ? this.tagsBaseUrl : this.categoriesBaseUrl,
+        );
       }
       if (valuesEl) valuesEl.textContent = fmtValues(primary);
       if (secondaryEl) {
@@ -310,7 +335,7 @@ const foldOnFilter = collapseAllButFirst;
       if (countEl) countEl.textContent = String(count);
       if (countLabelEl) {
         countLabelEl.textContent =
-          count === 1 ? i18nStrings.postCount : i18nStrings.postsCount;
+          count === 1 ? this.i18nStrings.postCount : this.i18nStrings.postsCount;
       }
 
       header.classList.remove("hidden");
@@ -324,7 +349,7 @@ const foldOnFilter = collapseAllButFirst;
       if (categories.length > 0) {
         newTitle = categories.join(" / ");
       } else if (uncategorized) {
-        newTitle = i18nStrings.uncategorized;
+        newTitle = this.i18nStrings.uncategorized;
       } else if (tags.length > 0) {
         newTitle = tags.map((t) => `#${t}`).join(" / ");
       }
